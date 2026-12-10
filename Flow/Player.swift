@@ -6,8 +6,11 @@ import SwiftUI
     let routine: Routine
     private(set) var clock: Clock
     private(set) var paused = false
-    private var base = 0.0, since = Date.now, fading = false, timer: Timer?
-    private let audio: Audio
+    @ObservationIgnored private var base = 0.0
+    @ObservationIgnored private var since = Date.now
+    @ObservationIgnored private var fading = false
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private let audio: Audio
 
     init(_ r: Routine) {
         routine = r
