@@ -32,6 +32,7 @@ struct FlowApp: App {
 }
 
 struct TodayView: View {
+    @State private var playing: Routine?
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -43,21 +44,25 @@ struct TodayView: View {
                     Caption("Quick start")
                     HStack(spacing: 10) {
                         ForEach(Mode.allCases, id: \.self) { m in
-                            VStack(alignment: .leading) {
-                                Image(systemName: m.icon).font(.title3)
-                                Spacer()
-                                Text(m.rawValue).font(.system(size: 15, weight: .bold))
+                            Button { playing = m == .meditate ? .calm : .evening } label: {
+                                VStack(alignment: .leading) {
+                                    Image(systemName: m.icon).font(.title3)
+                                    Spacer()
+                                    Text(m.rawValue).font(.system(size: 15, weight: .bold))
+                                    if m == .lift { Text("Stage 4").font(.caption) }
+                                }
+                                .foregroundStyle(m.deep).padding(14)
+                                .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+                                .background(m.tint, in: RoundedRectangle(cornerRadius: 20))
                             }
-                            .foregroundStyle(m.deep).padding(14)
-                            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-                            .background(m.tint, in: RoundedRectangle(cornerRadius: 20))
+                            .disabled(m == .lift).opacity(m == .lift ? 0.5 : 1)
                         }
                     }
                 }
-                Text("Sessions come in Stage 3.").font(.footnote).foregroundStyle(Color.muted)
             }
             .padding(20)
         }
+        .fullScreenCover(item: $playing) { PlayerView(routine: $0) }
         .foregroundStyle(Color.ink)
         .background(Color.ground)
     }
