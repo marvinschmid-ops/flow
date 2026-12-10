@@ -1,0 +1,88 @@
+import SwiftUI
+
+// Flow — Soft Dawn design system (see Claude artifact "Flow — Design (Stage 1)").
+extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+    static let ground = Color(hex: 0xF6F3EE), card = Color.white, ink = Color(hex: 0x1E2430)
+    static let muted = Color(hex: 0x5B6472), line = Color(hex: 0xE4DED5)
+}
+
+enum Mode: String, CaseIterable {
+    case meditate = "Meditate", stretch = "Stretch", lift = "Lift"
+    var tint: Color { [.meditate: Color(hex: 0xE6E1F5), .stretch: Color(hex: 0xFBE3D6), .lift: Color(hex: 0xD7EDE6)][self]! }
+    var deep: Color { [.meditate: Color(hex: 0x4B3F8F), .stretch: Color(hex: 0x8F4420), .lift: Color(hex: 0x1F6B57)][self]! }
+    var icon: String { [.meditate: "moon", .stretch: "water.waves", .lift: "dumbbell"][self]! }
+}
+
+@main
+struct FlowApp: App {
+    var body: some Scene {
+        WindowGroup {
+            TabView {
+                TodayView().tabItem { Label("Today", systemImage: "sun.max") }
+                Placeholder(title: "Library").tabItem { Label("Library", systemImage: "books.vertical") }
+                Placeholder(title: "Log").tabItem { Label("Log", systemImage: "list.bullet") }
+                Placeholder(title: "Me").tabItem { Label("Me", systemImage: "person") }
+            }
+            .tint(.ink)
+        }
+    }
+}
+
+struct TodayView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Date.now, format: .dateTime.weekday(.wide).day().month()).font(.footnote).foregroundStyle(Color.muted)
+                    Text(greeting).font(.system(size: 28, weight: .bold))
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Caption("Quick start")
+                    HStack(spacing: 10) {
+                        ForEach(Mode.allCases, id: \.self) { m in
+                            VStack(alignment: .leading) {
+                                Image(systemName: m.icon).font(.title3)
+                                Spacer()
+                                Text(m.rawValue).font(.system(size: 15, weight: .bold))
+                            }
+                            .foregroundStyle(m.deep).padding(14)
+                            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+                            .background(m.tint, in: RoundedRectangle(cornerRadius: 20))
+                        }
+                    }
+                }
+                Text("Sessions come in Stage 3.").font(.footnote).foregroundStyle(Color.muted)
+            }
+            .padding(20)
+        }
+        .foregroundStyle(Color.ink)
+        .background(Color.ground)
+    }
+
+    var greeting: String {
+        switch Calendar.current.component(.hour, from: .now) {
+        case 5..<12: "Good morning"
+        case 12..<18: "Good afternoon"
+        default: "Good evening"
+        }
+    }
+}
+
+struct Caption: View {
+    let text: String
+    init(_ t: String) { text = t }
+    var body: some View {
+        Text(text.uppercased()).font(.system(size: 13, weight: .semibold)).kerning(1).foregroundStyle(Color.muted)
+    }
+}
+
+struct Placeholder: View {
+    let title: String
+    var body: some View {
+        Text(title).font(.title2.bold()).foregroundStyle(Color.muted)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ground)
+    }
+}

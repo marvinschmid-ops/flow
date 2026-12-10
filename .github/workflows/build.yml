@@ -1,0 +1,31 @@
+# Unsigned .ipa + AltStore source on every push to main (no Mac Xcode needed).
+# AltStore/AltServer signs it with a free Apple ID; re-sign every 7 days.
+# Source URL: https://github.com/<repo>/releases/latest/download/apps.json
+name: Build
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode + XcodeGen
+        run: |
+          x=$(ls -d /Applications/Xcode*.app | sort -V | tail -1); sudo xcode-select -s "$x/Contents/Developer"; xcodebuild -version
+          brew install xcodegen && xcodegen generate
+      - name: Build unsigned ipa
+        run: |
+          xcodebuild -project Flow.xcodeproj -scheme Flow -configuration Release -destination generic/platform=iOS \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER build | tail -30
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Flow.app Payload/ && zip -qr -y flow.ipa Payload
+      - name: Release with ipa + apps.json
+        env: {GH_TOKEN: "${{ github.token }}", R: "${{ github.repository }}"}
+        run: |
+          TAG="build-$GITHUB_RUN_NUMBER"
+          python3 .github/source.py flow.ipa apps.json "$R" "$TAG"
+          gh release create "$TAG" -R "$R" --target "$GITHUB_SHA" --latest --title "Flow build $GITHUB_RUN_NUMBER" \
+            --notes "Unsigned; install via AltStore." flow.ipa apps.json
