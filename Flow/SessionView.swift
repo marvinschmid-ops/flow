@@ -67,7 +67,7 @@ struct SessionView: View {
                 Text(line)
                 Text(more).multilineTextAlignment(.leading)
             }
-            .font(.system(size: 13)).foregroundStyle(m.deep).padding(16)
+            .font(.system(size: 14)).foregroundStyle(m.deep).padding(16)
             .background(m.tint, in: RoundedRectangle(cornerRadius: 20))
         }
     }

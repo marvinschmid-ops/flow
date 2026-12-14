@@ -6,7 +6,8 @@ extension Color {
         self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
     static let ground = Color(hex: 0xF6F3EE), card = Color.white, ink = Color(hex: 0x1E2430)
-    static let muted = Color(hex: 0x5B6472), line = Color(hex: 0xE4DED5)
+    // Contrast on ground/card/soft: muted 7+, edge 3+ (outline of input fields), alert 6+.
+    static let muted = Color(hex: 0x474F5C), line = Color(hex: 0xE4DED5), edge = Color(hex: 0x7F8793), alert = Color(hex: 0x9A3B3B)
 }
 
 enum Mode: String, CaseIterable {
@@ -18,6 +19,7 @@ enum Mode: String, CaseIterable {
 
 @main
 struct FlowApp: App {
+    init() { UITabBar.appearance().unselectedItemTintColor = UIColor(Color.muted) }
     var body: some Scene {
         WindowGroup {
             TabView {

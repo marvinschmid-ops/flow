@@ -32,11 +32,11 @@ struct MeView: View {
                     }
                     Button("Cancel") { login?.cancel(); self.code = nil }
                 } else {
-                    TextField("Server address", text: $address)
+                    TextField("Server address", text: $address, prompt: Text("Server address").foregroundColor(.muted))
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Connect") { connect() }.disabled(address.isEmpty)
                 }
-            } header: { Text("Jellyfin") } footer: { if let message { Text(message) } }
+            } header: { Text("Jellyfin").foregroundStyle(Color.muted) } footer: { if let message { Text(message).foregroundStyle(Color.alert) } }
 
             if user != nil {
                 Section {
@@ -47,16 +47,17 @@ struct MeView: View {
                         }
                         .pickerStyle(.navigationLink)
                     }
-                } header: { Text("Music") } footer: { Text("Shuffled. Soft ambient plays when the server can't be reached. With None for Lift, music from other apps keeps playing.") }
+                } header: { Text("Music").foregroundStyle(Color.muted) } footer: { Text("Shuffled. Soft ambient plays when the server can't be reached. With None for Lift, music from other apps keeps playing.").foregroundStyle(Color.muted) }
             }
 
             Section {
                 LabeledContent("Workouts", value: "\(LiftLog.shared.workouts.count)")
                 Button("Import workout CSV") { importing = true }
-            } header: { Text("Training history") } footer: {
-                Text(imported ?? "Reads a Hevy export. It stays on this phone and puts your exercises first. Importing the file again doesn't double anything.")
+            } header: { Text("Training history").foregroundStyle(Color.muted) } footer: {
+                Text(imported ?? "Reads a Hevy export. It stays on this phone and puts your exercises first. Importing the file again doesn't double anything.").foregroundStyle(Color.muted)
             }
         }
+        .foregroundStyle(Color.ink, Color.muted)   // second one: values and chevrons
         .scrollContentBackground(.hidden).background(Color.ground)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { r in
             do {

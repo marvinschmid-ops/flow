@@ -12,7 +12,7 @@ struct GymView: View {
             header
             ScrollView {
                 VStack(spacing: 14) {
-                    if let p = log.problem { Text(p).font(.footnote).foregroundStyle(.red) }
+                    if let p = log.problem { Text(p).font(.footnote).foregroundStyle(Color.alert) }
                     ForEach(log.current?.entries ?? []) { e in
                         EntryCard(entry: bind(e), past: log.past[e.exercise]) { change(e, $0) }
                     }
@@ -93,7 +93,7 @@ private struct RestBar: View {
         if let r = g.rest {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(g.track == nil ? "Rest" : "Rest · music lowered").font(.system(size: 12, weight: .semibold))
+                    Text(g.track == nil ? "Rest" : "Rest · music lowered").font(.system(size: 14, weight: .semibold))
                     Text(clockText(r.rounded(.up))).font(.system(size: 26, weight: .bold)).monospacedDigit()
                 }
                 Spacer()
@@ -120,7 +120,7 @@ private struct Stat: View {
     init(_ n: String, _ v: String, tint: Color = .ink) { name = n; value = v; self.tint = tint }
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(name).font(.system(size: 12)).foregroundStyle(Color.muted)
+            Text(name).font(.system(size: 14)).foregroundStyle(Color.muted)
             Text(value).font(.system(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(tint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -162,11 +162,12 @@ struct EntryCard: View {
                         ForEach([30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { Text(clockText(Double($0))).tag($0) }
                     }
                 } label: {
-                    Text(entry.rest == 0 ? "No rest" : "Rest \(clockText(Double(entry.rest)))").font(.system(size: 13, weight: .semibold))
+                    Text(entry.rest == 0 ? "No rest" : "Rest \(clockText(Double(entry.rest)))").font(.system(size: 14, weight: .semibold))
                         .padding(.horizontal, 12).frame(height: 36).background(soft, in: Capsule())
                 }
-                TextField(past.map(\.note).flatMap { $0.isEmpty ? nil : "Last time: \($0)" } ?? "Add note", text: $entry.note)
-                    .font(.system(size: 13))
+                TextField("Note", text: $entry.note,
+                          prompt: Text(past.map(\.note).flatMap { $0.isEmpty ? nil : "Last time: \($0)" } ?? "Add note").foregroundColor(.muted))
+                    .font(.system(size: 14))
             }
             HStack(spacing: 6) {
                 Text("Set").frame(width: 36)
@@ -176,7 +177,7 @@ struct EntryCard: View {
                 Text("RPE").frame(width: 44)
                 Text("Done").frame(width: 40)
             }
-            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.muted)
+            .font(.system(size: 12, weight: .semibold)).lineLimit(1).foregroundStyle(Color.muted)
             ForEach(Array(entry.sets.enumerated()), id: \.element.id) { i, s in row(i, s) }
             Button { entry.sets.append(LiftSet()) } label: {
                 Text("+ Add set").font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 44)
@@ -268,11 +269,11 @@ private struct NumField: View {
     @State private var text = ""
 
     var body: some View {
-        TextField(hint.map(num) ?? "–", text: $text)
-            .keyboardType(.decimalPad).multilineTextAlignment(.center).font(.system(size: 15))
+        TextField(label, text: $text, prompt: Text(hint.map(num) ?? "–").foregroundColor(.muted).fontWeight(.regular))
+            .keyboardType(.decimalPad).multilineTextAlignment(.center).font(.system(size: 16, weight: .bold)).foregroundStyle(Color.ink)
             .frame(width: width, height: 36)
             .background(done ? Mode.lift.tint : .white, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(done ? .clear : Color.line))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(done ? .clear : Color.edge))
             .accessibilityLabel(label)
             .onAppear { text = value.map(num) ?? "" }
             .onChange(of: text) { if parseNum(text) != value { value = parseNum(text) } }
@@ -318,7 +319,7 @@ struct ExercisePicker: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(n).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ink)
                     if let p = log.past[n] {
-                        Text("\(p.workouts)× · last \(p.last.formatted(date: .abbreviated, time: .omitted))").font(.system(size: 12)).foregroundStyle(Color.muted)
+                        Text("\(p.workouts)× · last \(p.last.formatted(date: .abbreviated, time: .omitted))").font(.system(size: 14)).foregroundStyle(Color.muted)
                     }
                 }
                 Spacer()
@@ -339,7 +340,7 @@ struct LogView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(w.title).font(.system(size: 15, weight: .semibold))
                         Text("\(w.start.formatted(date: .abbreviated, time: .shortened)) · \(w.doneSets.count) sets · \(num(w.volume.rounded())) kg")
-                            .font(.system(size: 12)).foregroundStyle(Color.muted)
+                            .font(.system(size: 14)).foregroundStyle(Color.muted)
                     }
                 }
             }

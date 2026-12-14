@@ -10,10 +10,11 @@ targets:
       path: Flow/Info.plist
       properties:
         UIBackgroundModes: [audio]
+        UIUserInterfaceStyle: Light   # Soft Dawn has light colors only; dark mode would put white text on them
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ch.homelab.flow
-        MARKETING_VERSION: "0.4.0"
+        MARKETING_VERSION: "0.4.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Flow
