@@ -38,7 +38,7 @@ struct SessionView: View {
         .foregroundStyle(Color.ink).background(Color.ground)
         .fullScreenCover(item: $playing, onDismiss: advance) { r in PlayerView(routine: r) { completed = true } }
         .fullScreenCover(isPresented: $gym, onDismiss: advance) { GymView { completed = true } }
-        .sheet(isPresented: $editing) { SessionEditor(draft: log.plan) }
+        .fullScreenCover(isPresented: $editing) { SessionEditor(draft: log.plan) }
     }
 
     private func advance() {

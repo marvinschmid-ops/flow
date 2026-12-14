@@ -25,9 +25,10 @@ struct GymView: View {
             .scrollDismissesKeyboard(.immediately)
             .safeAreaInset(edge: .bottom) { RestBar() }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(Color.ink).background(Color.ground)
         .onAppear { Gym.shared.open() }
-        .sheet(isPresented: $adding) { ExercisePicker { names in
+        .fullScreenCover(isPresented: $adding) { ExercisePicker { names in
             log.current?.entries += names.map { Lift.entry($0, log.past) }
         } }
         .confirmationDialog("Finish workout?", isPresented: $finishing, titleVisibility: .visible) {
@@ -168,7 +169,7 @@ struct EntryCard: View {
                     .foregroundStyle(Mode.lift.deep).frame(minHeight: 44)
                 }
                 .accessibilityHint("Shows progress and records")
-                .sheet(isPresented: $progress) {
+                .fullScreenCover(isPresented: $progress) {
                     NavigationStack {
                         ExerciseView(name: entry.exercise)
                             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { progress = false } } }
@@ -363,7 +364,7 @@ struct LogView: View {
             .scrollContentBackground(.hidden).background(Color.ground)
             .navigationTitle("Log")
         }
-        .sheet(item: $template) { TemplateEditor(draft: $0) }
+        .fullScreenCover(item: $template) { TemplateEditor(draft: $0) }
     }
 
     private func detail(_ w: Workout) -> some View {

@@ -19,7 +19,7 @@ struct RoutinesSection: View {
             ForEach(log.templates) { card($0, own: true) }
             ForEach(log.suggestions) { card($0, own: false) }
         }
-        .sheet(item: $editing) { TemplateEditor(draft: $0) }
+        .fullScreenCover(item: $editing) { TemplateEditor(draft: $0) }
         .alert("A workout is still open", isPresented: $busy) {
             Button("Continue it", action: open)
             Button("Cancel", role: .cancel) {}
@@ -81,11 +81,10 @@ struct TemplateEditor: View {
                 ToolbarItem(placement: .primaryAction) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { LiftLog.shared.save(draft); dismiss() }.disabled(!draft.isValid) }
             }
-            .sheet(isPresented: $adding) { ExercisePicker { names in
+            .fullScreenCover(isPresented: $adding) { ExercisePicker { names in
                 draft.entries += names.map { Template.Item(Lift.entry($0, LiftLog.shared.past)) }
             } }
         }
-        .interactiveDismissDisabled()
     }
 }
 
@@ -143,7 +142,6 @@ struct SessionEditor: View {
                 }
             }
         }
-        .interactiveDismissDisabled()
     }
 
     /// Push/pull/legs already stand for an own routine of that name. A block that points to exactly that one keeps it in the list.
