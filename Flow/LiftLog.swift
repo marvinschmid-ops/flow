@@ -21,6 +21,7 @@ import Observation
         guard let w = current?.finished(), !w.entries.isEmpty else { return false }
         guard store([w] + workouts.filter { $0.id != w.id }) else { return false }
         current = nil
+        Task { @MainActor in Backup.shared.changed() }
         return true
     }
 
@@ -28,6 +29,14 @@ import Observation
     func importCSV(_ data: Data) throws -> Int {
         let new = try WorkoutCSV.parse(data), ids = Set(new.map(\.id))
         guard store(new + workouts.filter { !ids.contains($0.id) }) else { throw WorkoutCSV.Failure(errorDescription: problem) }
+        Task { @MainActor in Backup.shared.changed() }
+        return new.count
+    }
+
+    /// Restore: adds what is missing, keeps what is here. Returns how many were added.
+    func add(_ w: [Workout]) throws -> Int {
+        let have = Set(workouts.map(\.id)), new = w.filter { !have.contains($0.id) }
+        guard new.isEmpty || store(workouts + new) else { throw WorkoutCSV.Failure(errorDescription: problem) }
         return new.count
     }
 

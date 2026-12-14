@@ -142,11 +142,25 @@ struct EntryCard: View {
     let past: Past?
     let act: (Action) -> Void
     private let soft = Color(hex: 0xF1EDE6)
+    @State private var progress = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(entry.exercise).font(.system(size: 17, weight: .bold)).foregroundStyle(Mode.lift.deep)
+                Button { progress = true } label: {
+                    HStack(spacing: 6) {
+                        Text(entry.exercise).font(.system(size: 17, weight: .bold)).multilineTextAlignment(.leading)
+                        Image(systemName: "chart.line.uptrend.xyaxis").font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundStyle(Mode.lift.deep).frame(minHeight: 44)
+                }
+                .accessibilityHint("Shows progress and records")
+                .sheet(isPresented: $progress) {
+                    NavigationStack {
+                        ExerciseView(name: entry.exercise)
+                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { progress = false } } }
+                    }
+                }
                 Spacer()
                 Menu {
                     Button(entry.timed ? "Log reps" : "Log seconds", systemImage: "stopwatch") { entry.timed.toggle() }
@@ -198,14 +212,14 @@ struct EntryCard: View {
         let b = bind(s), h = hint(i), mark = badge(i)   // computed now: a later redraw of the menu may outlive the row
         return HStack(spacing: 6) {
             Menu {
-                Picker("Kind", selection: b.kind) { ForEach(LiftSet.Kind.allCases, id: \.self) { Text(name($0)).tag($0) } }
+                Picker("Kind", selection: b.kind) { ForEach(LiftSet.Kind.allCases, id: \.self) { Text($0.label).tag($0) } }
                 Button("Delete set", systemImage: "trash", role: .destructive) { entry.sets.removeAll { $0.id == s.id } }
             } label: {
                 let c = colors(s.kind)
                 Text(mark).font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36)
                     .foregroundStyle(c.0).background(c.1, in: RoundedRectangle(cornerRadius: 10))
             }
-            .accessibilityLabel("Set \(i + 1), \(name(s.kind))")
+            .accessibilityLabel("Set \(i + 1), \(s.kind.label)")
             Text(past.flatMap { i < $0.sets.count ? $0.sets[i].summary : nil } ?? "–").font(.system(size: 14)).foregroundStyle(Color.muted)
                 .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
             NumField(value: b.kg, hint: h?.kg, width: 56, done: s.done, label: "Kilograms")
@@ -249,10 +263,6 @@ struct EntryCard: View {
         }
     }
 
-    private func name(_ k: LiftSet.Kind) -> String {
-        switch k { case .normal: "Normal set"; case .warmup: "Warm-up"; case .dropset: "Drop set"; case .failure: "To failure" }
-    }
-
     private func colors(_ k: LiftSet.Kind) -> (Color, Color) {
         switch k {
         case .normal: (.ink, soft)
@@ -290,7 +300,7 @@ struct ExercisePicker: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let mine = log.ranked.filter(matches), rest = Lift.others(log.past).filter(matches), typed = search.trimmingCharacters(in: .whitespaces)
+        let mine = log.ranked.filter { Lift.matches($0, search) }, rest = Lift.others(log.past).filter { Lift.matches($0, search) }, typed = search.trimmingCharacters(in: .whitespaces)
         NavigationStack {
             List {
                 if !mine.isEmpty { Section("Your exercises") { ForEach(mine, id: \.self) { row($0) } } }
@@ -310,18 +320,10 @@ struct ExercisePicker: View {
         }
     }
 
-    /// Every typed word must appear, in any order.
-    private func matches(_ n: String) -> Bool { search.split(separator: " ").allSatisfy { n.localizedCaseInsensitiveContains($0) } }
-
     private func row(_ n: String) -> some View {
         Button { if let i = picked.firstIndex(of: n) { picked.remove(at: i) } else { picked.append(n) } } label: {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(n).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ink)
-                    if let p = log.past[n] {
-                        Text("\(p.workouts)× · last \(p.last.formatted(date: .abbreviated, time: .omitted))").font(.system(size: 14)).foregroundStyle(Color.muted)
-                    }
-                }
+                ExerciseLabel(name: n, past: log.past[n])
                 Spacer()
                 Image(systemName: picked.contains(n) ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(Mode.lift.deep)
             }
@@ -354,9 +356,8 @@ struct LogView: View {
         List(w.entries) { e in
             Section(e.exercise) {
                 if !e.note.isEmpty { Text(e.note).font(.footnote).foregroundStyle(Color.muted) }
-                ForEach(e.sets) { s in
-                    HStack { Text(s.summary); Spacer(); Text(s.kind == .normal ? "" : s.kind.rawValue).font(.footnote).foregroundStyle(Color.muted) }
-                }
+                ForEach(e.sets) { SetLine(set: $0) }
+                NavigationLink("Progress and records") { ExerciseView(name: e.exercise) }.foregroundStyle(Mode.lift.deep)
             }
         }
         .navigationTitle(w.title).navigationBarTitleDisplayMode(.inline)

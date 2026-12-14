@@ -1,7 +1,12 @@
 import Foundation
 
 struct LiftSet: Codable, Identifiable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case normal, warmup, dropset, failure }
+    enum Kind: String, Codable, CaseIterable {
+        case normal, warmup, dropset, failure
+        var label: String {
+            switch self { case .normal: "Normal set"; case .warmup: "Warm-up"; case .dropset: "Drop set"; case .failure: "To failure" }
+        }
+    }
     var id = UUID()
     var kind = Kind.normal
     var kg: Double?, reps: Double?, seconds: Double?, km: Double?, rpe: Double?
@@ -96,6 +101,63 @@ enum Lift {
         var names = Array(ranked(past).filter(isPull).prefix(4))
         for d in ["Pull Up", "Bent Over Row (Barbell)", "Lat Pulldown (Cable)", "Bicep Curl (Dumbbell)"] where names.count < 4 && !names.contains(d) { names.append(d) }
         return Workout(title: "Pull day", entries: names.enumerated().map { entry($1, past, sets: $0 == 0 ? 4 : 3) })
+    }
+
+    /// Every typed word must appear, in any order.
+    static func matches(_ name: String, _ search: String) -> Bool {
+        search.split(separator: " ").allSatisfy { name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    // MARK: progress
+
+    enum Metric: String, CaseIterable {
+        case weight = "Heaviest set", oneRep = "Est. 1RM", reps = "Most reps", volume = "Session volume", hold = "Longest time", distance = "Distance"
+        var unit: String {
+            switch self { case .weight, .oneRep, .volume: "kg"; case .reps: "reps"; case .hold: "s"; case .distance: "km" }
+        }
+    }
+
+    /// One session of one exercise. Numbers come from working sets only.
+    struct Progress: Identifiable {
+        let id: String, title: String, date: Date, sets: [LiftSet]
+        var work: [LiftSet] { sets.filter { $0.kind != .warmup } }
+        /// Heaviest, then most reps.
+        var top: LiftSet { work.max { ($0.kg ?? 0, $0.reps ?? 0) < ($1.kg ?? 0, $1.reps ?? 0) } ?? sets[0] }
+
+        /// nil = this session says nothing about the metric.
+        func value(_ m: Metric) -> Double? {
+            let v: Double? = switch m {
+            case .weight: work.compactMap(\.kg).max()
+            case .oneRep: work.compactMap(Lift.oneRep).max()
+            case .reps: work.compactMap(\.reps).max()
+            case .volume: work.reduce(0) { $0 + $1.volume }
+            case .hold: work.compactMap(\.seconds).max()
+            case .distance: work.compactMap(\.km).max()
+            }
+            return v.flatMap { $0 > 0 ? $0 : nil }
+        }
+    }
+
+    /// Epley; only up to 12 reps, above that it is a guess.
+    static func oneRep(_ s: LiftSet) -> Double? {
+        guard let k = s.kg, let r = s.reps, k > 0, r >= 1, r <= 12 else { return nil }
+        return r == 1 ? k : k * (1 + r / 30)
+    }
+
+    /// Oldest first.
+    static func progress(_ name: String, _ workouts: [Workout]) -> [Progress] {
+        workouts.compactMap { w in
+            let s = w.entries.filter { $0.exercise == name }.flatMap(\.sets)
+            return s.isEmpty ? nil : Progress(id: w.id, title: w.title, date: w.start, sets: s)
+        }.sorted { $0.date < $1.date }
+    }
+
+    static func metrics(_ p: [Progress]) -> [Metric] { Metric.allCases.filter { m in p.contains { $0.value(m) != nil } } }
+
+    /// Best session; the first one that reached it.
+    static func record(_ p: [Progress], _ m: Metric) -> Progress? {
+        if m == .weight { return p.filter { $0.value(m) != nil }.max { ($0.top.kg ?? 0, $0.top.reps ?? 0, $1.date) < ($1.top.kg ?? 0, $1.top.reps ?? 0, $0.date) } }
+        return p.filter { $0.value(m) != nil }.max { ($0.value(m)!, $1.date) < ($1.value(m)!, $0.date) }
     }
 
     static let catalog = [

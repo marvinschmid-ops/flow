@@ -60,6 +60,14 @@ assert(parseNum("12,5") == 12.5 && parseNum("-1") == nil && num(60) == "60")
 let back = try JSONDecoder().decode([Workout].self, from: JSONEncoder().encode(ws))
 assert(back == ws)
 
+// progress and records: warm-ups don't count, first session wins a tie
+let row = Lift.progress("Row (Cable)", ws)
+assert(row.map(\.sets.count) == [2, 1] && row[0].value(.weight) == 42.5 && row[0].value(.volume) == 340)
+assert(Lift.metrics(row) == [.weight, .oneRep, .reps, .volume] && Lift.record(row, .weight)!.date == ws[0].start)
+assert(Lift.record(row, .reps)!.date == ws[1].start && Lift.metrics(Lift.progress("Dead Hang", ws)) == [.hold])
+assert(Lift.oneRep(LiftSet(kg: 100, reps: 1)) == 100 && Lift.oneRep(LiftSet(kg: 60, reps: 10)) == 80 && Lift.oneRep(LiftSet(kg: 60, reps: 13)) == nil)
+assert(Lift.matches("Bench Press (Barbell)", "bar bench") && !Lift.matches("Squat", "bench") && Lift.matches("Squat", ""))
+
 // second argument: a real export; prints totals only
 if CommandLine.arguments.count > 2 {
     let t = Date.now, real = try WorkoutCSV.parse(Data(contentsOf: URL(filePath: CommandLine.arguments[2])))
@@ -67,6 +75,8 @@ if CommandLine.arguments.count > 2 {
     print(real.count, "workouts", real.flatMap(\.entries).flatMap(\.sets).count, "sets", p.count, "exercises in", Date.now.timeIntervalSince(t), "s")
     print("top:", Lift.ranked(p).prefix(8).joined(separator: ", "))
     print("pull:", Lift.pullDay(p).entries.map(\.exercise).joined(separator: ", "))
+    let t2 = Date.now, bench = Lift.progress(Lift.ranked(p)[0], real)
+    print("progress of top exercise:", bench.count, "sessions,", Lift.metrics(bench).map(\.rawValue), "in", Date.now.timeIntervalSince(t2), "s")
     print("not used yet:", Lift.others(p).count, "json kB:", try JSONEncoder().encode(real).count / 1000)
 }
 print("gym ok")

@@ -7,3 +7,4 @@
 - Music: `Flow/Jellyfin.swift` (Quick Connect login, account in Keychain, server address typed in the Me tab; never commit it, the repo is public). Source per mode; the bundled ambient bed is the fallback.
 - Combined session = one `Routine` whose steps carry a mode; `blocks` groups them. Check: `swiftc Flow/Model.swift Flow/Jellyfin.swift Flow/Lift.swift checks/main.swift -o /tmp/c && /tmp/c [server] [export.csv]`.
 - Gym: `Lift.swift` (pure: sets, CSV import, ranking, Pull day), `LiftLog.swift` (JSON files in Application Support + `Gym` rest timer/audio), `GymView.swift`. Training data never goes into this public repo; tests use made-up rows.
+- Backup: `Backup.swift` POSTs all workouts to the study API `/api/flow` (source `~/homelab/apps/study/server.py`; merge by id, never deletes; Tailscale login, no password). If deleting workouts is ever added, it needs a tombstone there.

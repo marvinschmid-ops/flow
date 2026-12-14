@@ -12,6 +12,7 @@ struct MeView: View {
     @State private var picks: [Mode: Source] = [:]
     private let modes: [Mode] = Mode.allCases
     @State private var importing = false
+    @Bindable private var backup = Backup.shared
     @State private var imported: String?
 
     var body: some View {
@@ -55,6 +56,18 @@ struct MeView: View {
                 Button("Import workout CSV") { importing = true }
             } header: { Text("Training history").foregroundStyle(Color.muted) } footer: {
                 Text(imported ?? "Reads a Hevy export. It stays on this phone and puts your exercises first. Importing the file again doesn't double anything.").foregroundStyle(Color.muted)
+            }
+
+            Section {
+                TextField("Backup server", text: $backup.address, prompt: Text("Backup server").foregroundColor(.muted))
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Back up now") { Task { await backup.run() } }.disabled(backup.busy || LiftLog.shared.workouts.isEmpty)
+                Button("Restore from server") { Task { await backup.restore() } }.disabled(backup.busy)
+            } header: { Text("Backup").foregroundStyle(Color.muted) } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !backup.status.isEmpty { Text(backup.status).foregroundStyle(backup.failed ? Color.alert : Color.muted) }
+                    Text("Runs by itself after every workout and import. Needs Tailscale. Restoring only adds what is missing here.").foregroundStyle(Color.muted)
+                }
             }
         }
         .foregroundStyle(Color.ink, Color.muted)   // second one: values and chevrons
@@ -102,6 +115,7 @@ struct MeView: View {
                         if let a = try await Jellyfin.poll(server, p) {
                             try Task.checkCancellation()
                             Jellyfin.account = a; code = nil; user = a.user
+                            await backup.catchUp()
                             return
                         }
                     } catch is URLError {}

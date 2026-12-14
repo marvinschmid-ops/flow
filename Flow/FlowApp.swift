@@ -19,16 +19,18 @@ enum Mode: String, CaseIterable {
 
 @main
 struct FlowApp: App {
+    @Environment(\.scenePhase) private var phase
     init() { UITabBar.appearance().unselectedItemTintColor = UIColor(Color.muted) }
     var body: some Scene {
         WindowGroup {
             TabView {
                 TodayView().tabItem { Label("Today", systemImage: "sun.max") }
-                Placeholder(title: "Library").tabItem { Label("Library", systemImage: "books.vertical") }
+                LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }
                 LogView().tabItem { Label("Log", systemImage: "list.bullet") }
                 MeView().tabItem { Label("Me", systemImage: "person") }
             }
             .tint(.ink)
+            .onChange(of: phase, initial: true) { if phase == .active { Task { await Backup.shared.catchUp() } } }
         }
     }
 }
@@ -123,13 +125,5 @@ struct Caption: View {
     init(_ t: String) { text = t }
     var body: some View {
         Text(text.uppercased()).font(.system(size: 13, weight: .semibold)).kerning(1).foregroundStyle(Color.muted)
-    }
-}
-
-struct Placeholder: View {
-    let title: String
-    var body: some View {
-        Text(title).font(.title2.bold()).foregroundStyle(Color.muted)
-            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ground)
     }
 }
