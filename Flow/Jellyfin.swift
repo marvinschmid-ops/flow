@@ -67,21 +67,31 @@ enum Jellyfin {
         guard let a = account else { return [] }
         let lists = try await items(a, "Items", ["includeItemTypes": "Playlist", "recursive": "true", "sortBy": "SortName"])
         // Music genres are only returned for a music library as parent.
-        var genres: [Item] = []
-        for v in (try? await items(a, "UserViews", [:])) ?? [] where v.collectionType == "music" {
-            genres += (try? await items(a, "Genres", ["parentId": v.id, "sortBy": "SortName"])) ?? []
-        }
-        return [Source(kind: .all, id: "", name: "All music")]
+        let lib = try await library(a)
+        let genres = lib == nil ? [] : (try? await items(a, "Genres", ["parentId": lib!, "sortBy": "SortName"])) ?? []
+        return (lib == nil ? [] : [Source(kind: .all, id: "", name: "All music")])
             + lists.map { Source(kind: .playlist, id: $0.id, name: $0.name ?? "Playlist") }
             + genres.map { Source(kind: .genre, id: $0.id, name: $0.name ?? "Genre") }
+    }
+
+    /// The music library, so shuffles never pull in audiobooks. An audiobook library can have the music type too, hence the name first.
+    private static func library(_ a: Account) async throws -> String? {
+        let m = try await items(a, "UserViews", [:]).filter { $0.collectionType == "music" }
+        return (m.first { ["music", "musik"].contains($0.name?.lowercased()) } ?? m.first)?.id
     }
 
     /// Up to 40 shuffled tracks, about 2 hours.
     static func tracks(_ s: Source) async throws -> [Track] {
         guard let a = account else { return [] }
-        var q = ["includeItemTypes": "Audio", "recursive": "true", "sortBy": "Random", "limit": "40"]
-        if s.kind == .genre { q["genreIds"] = s.id }
-        let found = s.kind == .playlist ? try await items(a, "Playlists/\(s.id)/Items", [:]).shuffled() : try await items(a, "Items", q)
+        let found: [Item]
+        if s.kind == .playlist {
+            found = try await items(a, "Playlists/\(s.id)/Items", [:]).shuffled()
+        } else {
+            guard let lib = try await library(a) else { return [] }
+            var q = ["parentId": lib, "includeItemTypes": "Audio", "recursive": "true", "sortBy": "Random", "limit": "40"]
+            if s.kind == .genre { q["genreIds"] = s.id }
+            found = try await items(a, "Items", q)
+        }
         return found.prefix(40).map { i in
             // static = original file; iOS plays the library's m4a, flac and mp3 itself.
             Track(url: a.server.appending(path: "Audio/\(i.id)/stream").appending(queryItems: [URLQueryItem(name: "static", value: "true")]),
