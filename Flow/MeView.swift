@@ -66,7 +66,7 @@ struct MeView: View {
             } header: { Text("Backup").foregroundStyle(Color.muted) } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     if !backup.status.isEmpty { Text(backup.status).foregroundStyle(backup.failed ? Color.alert : Color.muted) }
-                    Text("Runs by itself after every workout and import. Needs Tailscale. Restoring only adds what is missing here.").foregroundStyle(Color.muted)
+                    Text("Runs by itself after every workout, import and routine change. Needs Tailscale. Restoring only adds what is missing here.").foregroundStyle(Color.muted)
                 }
             }
         }

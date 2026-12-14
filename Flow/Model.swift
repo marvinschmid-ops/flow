@@ -10,7 +10,7 @@ struct Routine: Identifiable {
     var total: Double { steps.reduce(0) { $0 + $1.seconds } + transition * Double(max(steps.count - 1, 0)) }
     func start(of i: Int) -> Double { steps.prefix(i).reduce(0) { $0 + $1.seconds } + transition * Double(i) }
 
-    var pull = false                    // a Pull day workout follows
+    var next: String?                   // name of the block that follows this run
 
     /// Runs of steps with the same mode.
     var blocks: [Range<Int>] {
@@ -38,17 +38,51 @@ struct Routine: Identifiable {
 
     static let calm = Routine(title: "Calm · breath focus", steps: [Step(name: "Breath focus", seconds: 600, mode: .meditate)])
     static let evening = Routine(title: "Evening stretch", steps: stretches(45), transition: 10)
-    static let reset = Routine(title: "Evening reset", steps: [Step(name: "Calm · breath focus", seconds: 480, mode: .meditate)] + stretches(85),
-                               transition: 10, lead: 10, pull: true)
-
-    private static func stretches(_ seconds: Double) -> [Step] {
-        ["Neck rolls", "Cat–cow", "Child's pose", "Seated forward fold", "Low lunge · left",
-         "Low lunge · right", "Pigeon · left", "Pigeon · right", "Supine twist"].map { Step(name: $0, seconds: seconds, mode: .stretch) }
+    static func stretches(_ seconds: Double) -> [Step] {
+        poses.map { Step(name: $0, seconds: seconds, mode: .stretch) }
     }
+    static let poses = ["Neck rolls", "Cat–cow", "Child's pose", "Seated forward fold", "Low lunge · left",
+                        "Low lunge · right", "Pigeon · left", "Pigeon · right", "Supine twist"]
 }
 
 /// `step` during a transition is the upcoming step.
 struct Clock: Equatable {
     let step: Int, transition: Bool, remaining: Double, length: Double
     var done = false
+}
+
+/// One block of the combined session.
+struct Block: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var mode: Mode
+    var minutes: Int            // meditate and stretch; a lift takes as long as its routine
+    var template = "pull"       // lift: id of a saved routine, or push / pull / legs = suggested from the history
+}
+
+struct SessionPlan: Codable, Equatable {
+    var title: String, blocks: [Block]
+    static let reset = SessionPlan(title: "Evening reset", blocks: [Block(mode: .meditate, minutes: 8), Block(mode: .stretch, minutes: 14), Block(mode: .lift, minutes: 0)])
+
+    enum Part { case guided(Routine), lift(String) }
+
+    /// Neighbouring meditate/stretch blocks run as one guided routine, each lift is its own part.
+    func parts(name: (String) -> String) -> [Part] {
+        var out: [Part] = [], steps: [Step] = []
+        func flush(next: String?) {
+            if !steps.isEmpty { out.append(.guided(Routine(title: title, steps: steps, transition: Self.transition, lead: 10, next: next))) }
+            steps = []
+        }
+        for b in blocks {
+            switch b.mode {
+            case .meditate: steps.append(Step(name: "Calm · breath focus", seconds: Double(b.minutes) * 60, mode: .meditate))
+            case .stretch:
+                let n = Double(Routine.poses.count)
+                steps += Routine.stretches(max(((Double(b.minutes) * 60 - Self.transition * (n - 1)) / n).rounded(), 10))
+            case .lift: flush(next: name(b.template)); out.append(.lift(b.template))
+            }
+        }
+        flush(next: nil)
+        return out
+    }
+    static let transition = 10.0
 }

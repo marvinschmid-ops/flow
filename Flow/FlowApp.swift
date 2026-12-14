@@ -10,7 +10,7 @@ extension Color {
     static let muted = Color(hex: 0x474F5C), line = Color(hex: 0xE4DED5), edge = Color(hex: 0x7F8793), alert = Color(hex: 0x9A3B3B)
 }
 
-enum Mode: String, CaseIterable {
+enum Mode: String, CaseIterable, Codable {
     case meditate = "Meditate", stretch = "Stretch", lift = "Lift"
     var tint: Color { [.meditate: Color(hex: 0xE6E1F5), .stretch: Color(hex: 0xFBE3D6), .lift: Color(hex: 0xD7EDE6)][self]! }
     var deep: Color { [.meditate: Color(hex: 0x4B3F8F), .stretch: Color(hex: 0x8F4420), .lift: Color(hex: 0x1F6B57)][self]! }
@@ -37,7 +37,7 @@ struct FlowApp: App {
 
 struct TodayView: View {
     @State private var playing: Routine?
-    @State private var session: Routine?
+    @State private var session = false
     @State private var gym = false
     private let log = LiftLog.shared
     var body: some View {
@@ -47,7 +47,7 @@ struct TodayView: View {
                     Text(Date.now, format: .dateTime.weekday(.wide).day().month()).font(.footnote).foregroundStyle(Color.muted)
                     Text(greeting).font(.system(size: 28, weight: .bold))
                 }
-                plan(.reset)
+                plan(log.plan)
                 VStack(alignment: .leading, spacing: 10) {
                     Caption("Quick start")
                     HStack(spacing: 10) {
@@ -66,11 +66,12 @@ struct TodayView: View {
                         }
                     }
                 }
+                RoutinesSection { gym = true }
             }
             .padding(20)
         }
         .fullScreenCover(item: $playing) { PlayerView(routine: $0) }
-        .fullScreenCover(item: $session) { SessionView(routine: $0) }
+        .fullScreenCover(isPresented: $session) { SessionView() }
         .fullScreenCover(isPresented: $gym) { GymView() }
         .foregroundStyle(Color.ink)
         .background(Color.ground)
@@ -86,18 +87,14 @@ struct TodayView: View {
         }
     }
 
-    private func plan(_ r: Routine) -> some View {
+    private func plan(_ p: SessionPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack { Caption("Today's plan"); Spacer(); Text("\(r.minutesWithPull) min").font(.system(size: 13)).foregroundStyle(Color.muted) }
-            Text(r.title).font(.system(size: 22, weight: .bold))
+            HStack { Caption("Today's plan"); Spacer(); Text("\(log.minutes(p)) min").font(.system(size: 13)).foregroundStyle(Color.muted) }
+            Text(p.title).font(.system(size: 22, weight: .bold))
             HStack(spacing: 6) {
-                ForEach(r.blocks, id: \.lowerBound) { b in
-                    let m = r.steps[b.lowerBound].mode
-                    chip("\(m.rawValue) \(minutes(r.length(b)))", m)
-                }
-                if r.pull { chip("Pull \(Routine.pullMinutes)", .lift) }
+                ForEach(p.blocks.prefix(4)) { chip("\(log.title($0)) \(log.minutes($0))", $0.mode) }
             }
-            Button { session = r } label: {
+            Button { session = true } label: {
                 Text("Start session").font(.system(size: 16, weight: .semibold))
                     .frame(maxWidth: .infinity, minHeight: 52).foregroundStyle(.white).background(Color.ink, in: Capsule())
             }

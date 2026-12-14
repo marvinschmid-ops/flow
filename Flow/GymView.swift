@@ -2,7 +2,9 @@ import SwiftUI
 
 /// Workout in progress. Everything reads and writes LiftLog.current by id, so removed rows can't be addressed by a stale index.
 struct GymView: View {
-    private var log = LiftLog.shared
+    /// Called when the workout was saved, not when it was minimized or discarded.
+    var finished: () -> Void = {}
+    private let log = LiftLog.shared
     @State private var adding = false
     @State private var finishing = false
     @Environment(\.dismiss) private var dismiss
@@ -29,7 +31,10 @@ struct GymView: View {
             log.current?.entries += names.map { Lift.entry($0, log.past) }
         } }
         .confirmationDialog("Finish workout?", isPresented: $finishing, titleVisibility: .visible) {
-            if done > 0 { Button("Save workout") { if log.finish() { leave() } } }
+            if done > 0 {
+                Button("Save workout") { save() }
+                Button("Save workout and make it a routine") { save(routine: true) }
+            }
             Button("Discard workout", role: .destructive) { log.current = nil; leave() }
             Button("Keep going", role: .cancel) {}
         } message: { Text(open > 0 ? "\(done) sets done. \(open) sets without a tick are not saved." : "\(done) sets done.") }
@@ -37,6 +42,14 @@ struct GymView: View {
 
     private var done: Int { log.current?.doneSets.count ?? 0 }
     private var open: Int { (log.current?.entries.flatMap(\.sets).count ?? 0) - done }
+
+    private func save(routine: Bool = false) {
+        let t = log.current.map { Template($0.finished()) }
+        guard log.finish() else { return }
+        if routine, let t { log.save(t) }
+        finished()
+        leave()
+    }
 
     private func leave() { Gym.shared.close(); dismiss() }
 
@@ -172,8 +185,7 @@ struct EntryCard: View {
             HStack(spacing: 8) {
                 Menu {
                     Picker("Rest", selection: $entry.rest) {
-                        Text("No rest").tag(0)
-                        ForEach([30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { Text(clockText(Double($0))).tag($0) }
+                        RestOptions(including: entry.rest)
                     }
                 } label: {
                     Text(entry.rest == 0 ? "No rest" : "Rest \(clockText(Double(entry.rest)))").font(.system(size: 14, weight: .semibold))
@@ -334,7 +346,8 @@ struct ExercisePicker: View {
 
 /// Log tab: finished and imported workouts.
 struct LogView: View {
-    private var log = LiftLog.shared
+    private let log = LiftLog.shared
+    @State private var template: Template?
     var body: some View {
         NavigationStack {
             List(log.workouts) { w in
@@ -350,6 +363,7 @@ struct LogView: View {
             .scrollContentBackground(.hidden).background(Color.ground)
             .navigationTitle("Log")
         }
+        .sheet(item: $template) { TemplateEditor(draft: $0) }
     }
 
     private func detail(_ w: Workout) -> some View {
@@ -361,6 +375,7 @@ struct LogView: View {
             }
         }
         .navigationTitle(w.title).navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Save as routine") { template = Template(w) } }
     }
 }
 

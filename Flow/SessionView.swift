@@ -1,71 +1,78 @@
 import SwiftUI
 
-/// Combined session overview: the blocks in order, then one guided run.
+/// Combined session: shows the blocks, then runs them one after the other.
 struct SessionView: View {
-    let routine: Routine
+    private let log = LiftLog.shared
+    @State private var parts: [SessionPlan.Part] = []   // fixed while running
+    @State private var at = 0
+    @State private var completed = false                // the open part was finished, not just closed
     @State private var playing: Routine?
-    @State private var warm = false     // mind and body done, weights next
     @State private var gym = false
+    @State private var editing = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let plan = log.plan
         VStack(alignment: .leading, spacing: 18) {
-            RoundButton(icon: "chevron.left", size: 44, fg: .ink, bg: .white, label: "Back") { dismiss() }
+            HStack {
+                RoundButton(icon: "chevron.left", size: 44, fg: .ink, bg: .white, label: "Back") { dismiss() }
+                Spacer()
+                Button { editing = true } label: {
+                    Text("Edit").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 16).frame(height: 44).background(.white, in: Capsule())
+                }
+            }
             VStack(alignment: .leading, spacing: 4) {
-                Text(routine.title).font(.system(size: 28, weight: .bold))
-                Text("\(routine.blocks.count + (routine.pull ? 1 : 0)) blocks · \(routine.minutesWithPull) min · guided start to finish")
+                Text(plan.title).font(.system(size: 28, weight: .bold))
+                Text("\(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks") · \(log.minutes(plan)) min · guided start to finish")
                     .font(.system(size: 14)).foregroundStyle(Color.muted)
             }
             ScrollView {
-                VStack(spacing: 10) {
-                    ForEach(routine.blocks, id: \.lowerBound) { card($0) }
-                    if routine.pull { pullCard }
-                }
+                VStack(spacing: 10) { ForEach(plan.blocks) { card($0) } }
             }
-            Button { playing = routine } label: {
-                Text("Start · first block in \(Int(routine.lead)) s").font(.system(size: 17, weight: .semibold))
+            Button { parts = plan.parts { log.template($0).name }; run(0) } label: {
+                Text(plan.blocks.first?.mode == .lift ? "Start" : "Start · first block in 10 s").font(.system(size: 17, weight: .semibold))
                     .frame(maxWidth: .infinity, minHeight: 56).foregroundStyle(.white).background(Color.ink, in: Capsule())
             }
         }
         .padding(20)
         .foregroundStyle(Color.ink).background(Color.ground)
-        .fullScreenCover(item: $playing, onDismiss: { if warm { warm = false; openPull() } }) { r in
-            PlayerView(routine: r) { warm = r.pull }
+        .fullScreenCover(item: $playing, onDismiss: advance) { r in PlayerView(routine: r) { completed = true } }
+        .fullScreenCover(isPresented: $gym, onDismiss: advance) { GymView { completed = true } }
+        .sheet(isPresented: $editing) { SessionEditor(draft: log.plan) }
+    }
+
+    private func advance() {
+        guard completed else { return }
+        completed = false
+        run(at + 1)
+    }
+
+    private func run(_ i: Int) {
+        guard i < parts.count else { return }
+        at = i
+        switch parts[i] {
+        case .guided(let r): playing = r
+        case .lift(let id):
+            if log.current == nil { log.current = log.template(id).workout }   // an open workout is continued, never replaced
+            gym = true
         }
-        .fullScreenCover(isPresented: $gym) { GymView() }
     }
 
-    /// A workout already in progress is continued, never replaced.
-    private func openPull() {
-        let log = LiftLog.shared
-        if log.current == nil { log.current = Lift.pullDay(log.past) }
-        gym = true
-    }
-
-    private var pullCard: some View {
-        let w = Lift.pullDay(LiftLog.shared.past)
-        return Button { openPull() } label: {
-            block(.lift, "Pull day", "~\(Routine.pullMinutes) min", "\(w.entries.count) exercises · \(w.entries.flatMap(\.sets).count) sets",
-                  w.entries.map(\.exercise).joined(separator: ", "))
-        }
-        .accessibilityHint("Starts only this block")
-    }
-
-    private func card(_ b: Range<Int>) -> some View {
-        let m = routine.steps[b.lowerBound].mode
-        return block(m, m.rawValue, "\(minutes(routine.length(b))) min",
-                     b.count == 1 ? routine.steps[b.lowerBound].name : "\(b.count) exercises · \(Int(routine.transition)) s transitions",
-                     "♪ \(Jellyfin.source(m)?.name ?? "Soft ambient") · \(b.count == 1 ? "ends softly" : "chime between moves")")
-    }
-
-    private func block(_ m: Mode, _ title: String, _ time: String, _ line: String, _ more: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+    private func card(_ b: Block) -> some View {
+        let m = b.mode, music = Jellyfin.source(m)?.name, t = m == .lift ? log.template(b.template) : nil
+        return HStack(alignment: .top, spacing: 12) {
             Circle().fill(m.deep).frame(width: 14, height: 14).padding(.top, 18)
             VStack(alignment: .leading, spacing: 6) {
-                HStack { Text(title).font(.system(size: 17, weight: .bold)); Spacer()
-                    Text(time).font(.system(size: 14, weight: .semibold)) }
-                Text(line)
-                Text(more).multilineTextAlignment(.leading)
+                HStack { Text(log.title(b)).font(.system(size: 17, weight: .bold)); Spacer()
+                    Text("\(m == .lift ? "~" : "")\(log.minutes(b)) min").font(.system(size: 14, weight: .semibold)) }
+                if let t {
+                    Text("\(t.entries.count) exercises · \(t.sets) sets")
+                    Text(t.entries.map(\.exercise).joined(separator: ", "))
+                    if let music { Text("♪ \(music) · lowered in rest") }
+                } else {
+                    Text(m == .meditate ? "Calm · breath focus" : "\(Routine.poses.count) exercises · \(Int(SessionPlan.transition)) s transitions")
+                    Text("♪ \(music ?? "Soft ambient") · \(m == .meditate ? "ends softly" : "chime between moves")")
+                }
             }
             .font(.system(size: 14)).foregroundStyle(m.deep).padding(16)
             .background(m.tint, in: RoundedRectangle(cornerRadius: 20))
@@ -73,9 +80,10 @@ struct SessionView: View {
     }
 }
 
-extension Routine {
-    static let pullMinutes = 20   // estimate from the design
-    var minutesWithPull: Int { minutes(total) + (pull ? Self.pullMinutes : 0) }
+extension LiftLog {
+    func title(_ b: Block) -> String { b.mode == .lift ? template(b.template).name : b.mode.rawValue }
+    func minutes(_ b: Block) -> Int { b.mode == .lift ? template(b.template).minutes : b.minutes }
+    func minutes(_ p: SessionPlan) -> Int { p.blocks.reduce(0) { $0 + minutes($1) } }
 }
 
 func minutes(_ s: Double) -> Int { Int((s / 60).rounded()) }

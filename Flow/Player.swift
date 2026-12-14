@@ -146,7 +146,7 @@ struct PlayerView: View {
 
     private var subtitle: String {
         let r = s.routine, c = s.clock
-        if c.done { return "\(minutes(r.total)) min · \(r.pull ? "next: Pull day" : "nice work")" }
+        if c.done { return "\(minutes(r.total)) min · \(r.next.map { "next: \($0)" } ?? "nice work")" }
         if c.transition { return "Next: \(r.steps[c.step].name)" }
         if r.steps.count == 1 { return "Fades out at the end" }
         return c.step + 1 < r.steps.count ? "Next: \(r.steps[c.step + 1].name) · \(Int(r.transition)) s transition" : "Last one"

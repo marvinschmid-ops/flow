@@ -8,12 +8,17 @@ import Observation
     private(set) var past: [String: Past] = [:]
     private(set) var ranked: [String] = []
     private(set) var problem: String?
+    private(set) var templates: [Template] = []
+    /// The combined session on Today.
+    var plan = SessionPlan.reset { didSet { if plan != oldValue { keep(plan, "plan.json") } } }
     /// Written on every change, so a killed app loses nothing.
     var current: Workout? { didSet { if current != oldValue { keepCurrent() } } }
 
     private init() {
         show(Self.read("workouts.json") ?? [])
         current = Self.read("current.json")
+        templates = Self.read("templates.json") ?? []
+        if let p: SessionPlan = Self.read("plan.json") { plan = p }
     }
 
     /// True when it is safely on disk; otherwise the workout stays open.
@@ -33,12 +38,33 @@ import Observation
         return new.count
     }
 
-    /// Restore: adds what is missing, keeps what is here. Returns how many were added.
-    func add(_ w: [Workout]) throws -> Int {
-        let have = Set(workouts.map(\.id)), new = w.filter { !have.contains($0.id) }
+    /// Restore: adds what is missing, keeps what is here. Returns how many of each were added.
+    func add(_ w: [Workout], _ t: [Template]) throws -> (Int, Int) {
+        let have = Set(workouts.map(\.id) + templates.map(\.id)), new = w.filter { !have.contains($0.id) }, plans = t.filter { !have.contains($0.id) }
         guard new.isEmpty || store(workouts + new) else { throw WorkoutCSV.Failure(errorDescription: problem) }
-        return new.count
+        if !plans.isEmpty { templates += plans; keep(templates, "templates.json") }
+        return (new.count, plans.count)
     }
+
+    // MARK: routines
+
+    /// Suggestions disappear once there is an own routine with that name.
+    var suggestions: [Template] { Lift.Focus.allCases.filter { f in !templates.contains { $0.name == f.title } }.map { Lift.suggest($0, past) } }
+
+    /// By id; push / pull / legs mean the own routine of that name, else the suggestion. A deleted routine falls back to pull.
+    func template(_ ref: String) -> Template {
+        if let t = templates.first(where: { $0.id == ref }) { return t }
+        let f = Lift.Focus(rawValue: ref) ?? .pull
+        return templates.first { $0.name == f.title } ?? Lift.suggest(f, past)
+    }
+
+    func save(_ t: Template) {
+        if let i = templates.firstIndex(where: { $0.id == t.id }) { templates[i] = t } else { templates.append(t) }
+        keep(templates, "templates.json")
+        Task { @MainActor in Backup.shared.changed() }
+    }
+
+    func delete(_ t: Template) { templates.removeAll { $0.id == t.id }; keep(templates, "templates.json") }
 
     private func show(_ w: [Workout]) {
         workouts = w.sorted { $0.start > $1.start }
@@ -52,9 +78,11 @@ import Observation
     }
 
     private func keepCurrent() {
-        do {
-            if let current { try Self.write(current, "current.json") } else { try? FileManager.default.removeItem(at: Self.url("current.json")) }
-        } catch { problem = "Could not save: \(error.localizedDescription)" }
+        if let current { keep(current, "current.json") } else { try? FileManager.default.removeItem(at: Self.url("current.json")) }
+    }
+
+    private func keep<T: Encodable>(_ v: T, _ name: String) {
+        do { try Self.write(v, name) } catch { problem = "Could not save: \(error.localizedDescription)" }
     }
 
     private static func url(_ name: String) -> URL { URL.applicationSupportDirectory.appending(path: name) }

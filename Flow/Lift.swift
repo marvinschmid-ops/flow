@@ -53,6 +53,33 @@ struct Workout: Codable, Identifiable, Equatable {
     }
 }
 
+/// A saved routine: exercises with their sets, no weights (those come from last time).
+struct Template: Codable, Identifiable, Equatable {
+    struct Item: Codable, Identifiable, Equatable {
+        var id = UUID()
+        var exercise: String, kinds: [LiftSet.Kind], rest = 120, timed = false
+
+        init(_ e: LiftEntry) { exercise = e.exercise; kinds = e.sets.map(\.kind); rest = e.rest; timed = e.timed }
+    }
+    var id = UUID().uuidString
+    var name: String
+    var entries: [Item]
+
+    var sets: Int { entries.reduce(0) { $0 + $1.kinds.count } }
+    var minutes: Int { max(Int((Double(sets) * 1.5).rounded()), 1) }     // ponytail: 90 s per set incl. rest; use the real history if it's off
+    var isValid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !entries.isEmpty }
+
+    var workout: Workout {
+        Workout(title: name, entries: entries.map { i in
+            LiftEntry(exercise: i.exercise, rest: i.rest, timed: i.timed, sets: i.kinds.map { LiftSet(kind: $0) })
+        })
+    }
+}
+
+extension Template {
+    init(_ w: Workout) { self.init(name: w.title, entries: w.entries.map(Item.init)) }
+}
+
 /// What the history says about one exercise.
 struct Past: Equatable { var workouts = 0, last = Date.distantPast, sets: [LiftSet] = [], note = "" }
 
@@ -89,18 +116,37 @@ enum Lift {
                          sets: (0..<n).map { LiftSet(kind: $0 < last.count ? last[$0].kind : .normal) })
     }
 
-    static func isPull(_ name: String) -> Bool {
-        let n = name.lowercased()
-        if n.contains("leg curl") || n.contains("wrist") { return false }
-        return n.split { !$0.isLetter }.contains("row")
-            || ["pulldown", "pull up", "pull-up", "pullup", "chin up", "chin-up", "curl", "face pull", "rear delt"].contains { n.contains($0) }
+    /// Push, pull or legs, read from the name. nil = none of them (core, cardio, unknown).
+    enum Focus: String, CaseIterable {
+        case push, pull, legs
+        var title: String { rawValue.capitalized + " day" }
+        fileprivate var defaults: [String] {
+            switch self {
+            case .push: ["Bench Press (Barbell)", "Overhead Press (Barbell)", "Incline Bench Press (Dumbbell)", "Triceps Pushdown"]
+            case .pull: ["Pull Up", "Bent Over Row (Barbell)", "Lat Pulldown (Cable)", "Bicep Curl (Dumbbell)"]
+            case .legs: ["Squat (Barbell)", "Romanian Deadlift (Barbell)", "Leg Press (Machine)", "Standing Calf Raise"]
+            }
+        }
     }
 
-    /// 4 exercises, 13 sets: your most used pull exercises, filled up from defaults.
-    static func pullDay(_ past: [String: Past]) -> Workout {
-        var names = Array(ranked(past).filter(isPull).prefix(4))
-        for d in ["Pull Up", "Bent Over Row (Barbell)", "Lat Pulldown (Cable)", "Bicep Curl (Dumbbell)"] where names.count < 4 && !names.contains(d) { names.append(d) }
-        return Workout(title: "Pull day", entries: names.enumerated().map { entry($1, past, sets: $0 == 0 ? 4 : 3) })
+    static func focus(_ name: String) -> Focus? {
+        let n = name.lowercased()
+        func has(_ w: String...) -> Bool { w.contains { n.contains($0) } }
+        if has("wrist") { return nil }
+        // legs before pull ("leg curl"), pull before push ("reverse fly")
+        if has("squat", "leg press", "leg curl", "leg extension", "lunge", "deadlift", "hip thrust", "calf", "glute", "hip abduction", "hip adduction", "good morning", "step up") { return .legs }
+        if n.split(whereSeparator: { !$0.isLetter }).contains("row") { return .pull }
+        if has("pulldown", "pull up", "pull-up", "pullup", "chin up", "chin-up", "curl", "face pull", "rear delt", "reverse fly") { return .pull }
+        if has("bench press", "chest press", "chest fly", "chest dip", "cable fly", "push up", "push-up", "triceps", "skullcrusher", "overhead press", "shoulder press",
+               "arnold press", "lateral raise", "front raise") { return .push }
+        return nil
+    }
+
+    /// 4 exercises, 13 sets: the most used ones of that kind, filled up from defaults.
+    static func suggest(_ f: Focus, _ past: [String: Past]) -> Template {
+        var names = Array(ranked(past).filter { focus($0) == f }.prefix(4))
+        for d in f.defaults where names.count < 4 && !names.contains(d) { names.append(d) }
+        return Template(id: f.rawValue, name: f.title, entries: names.enumerated().map { Template.Item(entry($1, past, sets: $0 == 0 ? 4 : 3)) })
     }
 
     /// Every typed word must appear, in any order.

@@ -1,14 +1,14 @@
 import Foundation
 import Observation
 
-/// Copies all workouts to the home server (study API, /api/flow). The server knows the user from Tailscale, so there is no password.
+/// Copies all workouts and routines to the home server (study API, /api/flow). The server knows the user from Tailscale, so there is no password.
 /// It merges by workout id and never deletes.
 @Observable final class Backup {
     static let shared = Backup()
     private(set) var status = ""
     private(set) var failed = false
     private(set) var busy = false
-    private struct Payload: Codable { var workouts: [Workout] }
+    private struct Payload: Codable { var workouts: [Workout], routines: [Template]? }
     private struct Reply: Decodable { let ok: Bool, count: Int }
 
     var address: String { didSet { UserDefaults.standard.set(address, forKey: "backup.server") } }
@@ -36,14 +36,14 @@ import Observation
         return Jellyfin.server(from: address)?.appending(path: "api/flow")
     }
 
-    /// After a workout or an import.
+    /// After a workout, an import or a changed routine.
     @MainActor func changed() { pending = true; Task { await run() } }
 
     /// When the app comes to the front: catches up on what failed earlier.
     @MainActor func catchUp() async { if pending { await run() } }
 
     @MainActor func run() async {
-        guard !busy, let url = endpoint, !LiftLog.shared.workouts.isEmpty else { return }
+        guard !busy, let url = endpoint, !(LiftLog.shared.workouts.isEmpty && LiftLog.shared.templates.isEmpty) else { return }
         busy = true
         defer { busy = false }
         repeat {
@@ -53,7 +53,7 @@ import Observation
                 var r = URLRequest(url: url, timeoutInterval: 60)
                 r.httpMethod = "POST"
                 r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                r.httpBody = try JSONEncoder().encode(Payload(workouts: all))
+                r.httpBody = try JSONEncoder().encode(Payload(workouts: all, routines: LiftLog.shared.templates))
                 let reply = try JSONDecoder().decode(Reply.self, from: try await send(r))
                 guard reply.ok, reply.count >= all.count else { throw URLError(.badServerResponse) }
                 UserDefaults.standard.set(Date.now, forKey: "backup.last")
@@ -72,8 +72,8 @@ import Observation
         defer { busy = false }
         do {
             let p = try JSONDecoder().decode(Payload.self, from: try await send(URLRequest(url: url, timeoutInterval: 60)))
-            let added = try LiftLog.shared.add(p.workouts)
-            status = added == 0 ? "Nothing to restore: everything on the server is already here." : "Restored \(added) workouts."
+            let (added, routines) = try LiftLog.shared.add(p.workouts, p.routines ?? [])
+            status = added + routines == 0 ? "Nothing to restore: everything on the server is already here." : "Restored \(added) workouts and \(routines) routines."
             failed = false
         } catch { failed = true; status = "Restore failed: \(error.localizedDescription)" }
     }
