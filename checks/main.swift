@@ -1,5 +1,5 @@
-// Self-check: swiftc Flow/Model.swift Flow/Jellyfin.swift checks/main.swift -o /tmp/c && /tmp/c
-// With a server address as argument it also asks that server for a Quick Connect code.
+// Self-check: swiftc Flow/Model.swift Flow/Jellyfin.swift Flow/Lift.swift checks/main.swift -o /tmp/c && /tmp/c [server] [export.csv]
+// Server: also asks it for a Quick Connect code. Export: also parses a real file and prints totals.
 import Foundation
 
 enum Mode: String { case meditate, stretch, lift }
@@ -34,3 +34,39 @@ if let s = CommandLine.arguments.dropFirst().first.flatMap(Jellyfin.server) {
     print("server ok")
 }
 print("ok")
+
+// gym: CSV import, ranking, templates (made-up data)
+let csv = #"""
+title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe\#r
+"A, ""one""","1 Sep 2024, 07:49","1 Sep 2024, 08:30","","Row (Cable)",,"two\#r
+lines",0,"warmup",20,12,,,\#r
+"A, ""one""","1 Sep 2024, 07:49","1 Sep 2024, 08:30","","Row (Cable)",,"",1,"normal",42.5,8,,,8.5\#r
+"B","3 Sep 2024, 07:00","3 Sep 2024, 08:00","","Dead Hang",,"",0,"normal",,,,45,\#r
+"B","3 Sep 2024, 07:00","3 Sep 2024, 08:00","","Row (Cable)",,"",0,"normal",45,8,,,\#r
+
+"""#
+let ws = try WorkoutCSV.parse(Data(csv.utf8))
+assert(ws.map(\.title) == ["B", "A, \"one\""] && ws[1].entries[0].sets.count == 2 && ws[1].entries[0].sets[0].kind == .warmup)
+assert(ws[1].volume == 20 * 12 + 42.5 * 8)
+let past = Lift.past(ws)
+assert(Lift.ranked(past) == ["Row (Cable)", "Dead Hang"] && past["Row (Cable)"]!.sets.map(\.kg) == [45])
+assert(Lift.entry("Dead Hang", past).timed && Lift.entry("New", past).sets.count == 3)
+assert(Lift.isPull("Dumbbell Row") && !Lift.isPull("Rowing Machine") && !Lift.isPull("Lying Leg Curl (Machine)"))
+assert(Lift.pullDay([:]).entries.count == 4 && Lift.pullDay(past).entries.flatMap(\.sets).count == 13)
+assert(!Lift.others(["plank": Past()]).contains("Plank"))
+assert((try? WorkoutCSV.parse(Data("a,b\n1,2".utf8))) == nil)
+assert(ws[0].finished().entries.count == 2 && Lift.pullDay([:]).finished().entries.isEmpty)
+assert(parseNum("12,5") == 12.5 && parseNum("-1") == nil && num(60) == "60")
+let back = try JSONDecoder().decode([Workout].self, from: JSONEncoder().encode(ws))
+assert(back == ws)
+
+// second argument: a real export; prints totals only
+if CommandLine.arguments.count > 2 {
+    let t = Date.now, real = try WorkoutCSV.parse(Data(contentsOf: URL(filePath: CommandLine.arguments[2])))
+    let p = Lift.past(real)
+    print(real.count, "workouts", real.flatMap(\.entries).flatMap(\.sets).count, "sets", p.count, "exercises in", Date.now.timeIntervalSince(t), "s")
+    print("top:", Lift.ranked(p).prefix(8).joined(separator: ", "))
+    print("pull:", Lift.pullDay(p).entries.map(\.exercise).joined(separator: ", "))
+    print("not used yet:", Lift.others(p).count, "json kB:", try JSONEncoder().encode(real).count / 1000)
+}
+print("gym ok")

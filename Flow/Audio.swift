@@ -11,8 +11,8 @@ final class Audio {
     private var labels: [ObjectIdentifier: String] = [:]
     private static let musicLevel: Float = 0.7
 
-    init() {
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
+    init(mixing: Bool = false) {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: mixing ? .mixWithOthers : [])
         bed?.numberOfLoops = -1
         bed?.volume = 0
     }
@@ -32,7 +32,7 @@ final class Audio {
 
     /// Switch to what the user chose for this mode.
     func enter(_ mode: Mode) {
-        level = mode == .meditate ? 0.6 : 0.35
+        level = mode == .meditate ? 0.6 : mode == .stretch ? 0.35 : 0   // no ambient while lifting
         let next = Jellyfin.source(mode)
         guard next != source else { return }
         dropMusic()
@@ -51,14 +51,15 @@ final class Audio {
     }
 
     /// Called every tick (0.25 s) while running: ends softly when `quiet`, else fades music in over the bed.
-    func update(quiet: Bool) {
+    /// `duck` lowers the music during a rest.
+    func update(quiet: Bool, duck: Bool = false) {
         if music?.currentItem?.status == .failed { music?.advanceToNextItem() }
         let over = quiet ? 10.0 : 4.0
         let goal = quiet || track != nil ? 0 : level
         if goal != bedGoal { bedGoal = goal; bed?.setVolume(goal, fadeDuration: over) }
         if let m = music {
             let step = Self.musicLevel * Float(0.25 / over)
-            m.volume += min(max((quiet ? 0 : Self.musicLevel) - m.volume, -step), step)
+            m.volume += min(max((quiet ? 0 : duck ? 0.2 : Self.musicLevel) - m.volume, -step), step)
         }
     }
 
@@ -69,6 +70,9 @@ final class Audio {
     }
 
     private func dropMusic() { load?.cancel(); music?.pause(); music = nil; labels = [:]; source = nil }
+
+    /// Music only: the silent bed keeps running, so a rest timer survives in background.
+    func toggleMusic() { if music?.timeControlStatus == .paused { music?.play() } else { music?.pause() } }
 
     func pause() { paused = true; bed?.pause(); music?.pause() }
     func resume() { paused = false; bed?.play(); music?.play() }

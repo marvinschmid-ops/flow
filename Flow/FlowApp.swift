@@ -23,7 +23,7 @@ struct FlowApp: App {
             TabView {
                 TodayView().tabItem { Label("Today", systemImage: "sun.max") }
                 Placeholder(title: "Library").tabItem { Label("Library", systemImage: "books.vertical") }
-                Placeholder(title: "Log").tabItem { Label("Log", systemImage: "list.bullet") }
+                LogView().tabItem { Label("Log", systemImage: "list.bullet") }
                 MeView().tabItem { Label("Me", systemImage: "person") }
             }
             .tint(.ink)
@@ -34,6 +34,8 @@ struct FlowApp: App {
 struct TodayView: View {
     @State private var playing: Routine?
     @State private var session: Routine?
+    @State private var gym = false
+    private let log = LiftLog.shared
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -46,18 +48,17 @@ struct TodayView: View {
                     Caption("Quick start")
                     HStack(spacing: 10) {
                         ForEach(Mode.allCases, id: \.self) { m in
-                            Button { playing = m == .meditate ? .calm : .evening } label: {
+                            Button { start(m) } label: {
                                 VStack(alignment: .leading) {
                                     Image(systemName: m.icon).font(.title3)
                                     Spacer()
                                     Text(m.rawValue).font(.system(size: 15, weight: .bold))
-                                    if m == .lift { Text("Stage 4").font(.caption) }
+                                    if m == .lift, log.current != nil { Text("Continue").font(.caption) }
                                 }
                                 .foregroundStyle(m.deep).padding(14)
                                 .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
                                 .background(m.tint, in: RoundedRectangle(cornerRadius: 20))
                             }
-                            .disabled(m == .lift).opacity(m == .lift ? 0.5 : 1)
                         }
                     }
                 }
@@ -66,20 +67,31 @@ struct TodayView: View {
         }
         .fullScreenCover(item: $playing) { PlayerView(routine: $0) }
         .fullScreenCover(item: $session) { SessionView(routine: $0) }
+        .fullScreenCover(isPresented: $gym) { GymView() }
         .foregroundStyle(Color.ink)
         .background(Color.ground)
     }
 
+    private func start(_ m: Mode) {
+        switch m {
+        case .meditate: playing = .calm
+        case .stretch: playing = .evening
+        case .lift:
+            if log.current == nil { log.current = Workout(title: "Workout") }
+            gym = true
+        }
+    }
+
     private func plan(_ r: Routine) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack { Caption("Today's plan"); Spacer(); Text("\(minutes(r.total)) min").font(.system(size: 13)).foregroundStyle(Color.muted) }
+            HStack { Caption("Today's plan"); Spacer(); Text("\(r.minutesWithPull) min").font(.system(size: 13)).foregroundStyle(Color.muted) }
             Text(r.title).font(.system(size: 22, weight: .bold))
             HStack(spacing: 6) {
                 ForEach(r.blocks, id: \.lowerBound) { b in
                     let m = r.steps[b.lowerBound].mode
-                    Text("\(m.rawValue) \(minutes(r.length(b)))").font(.system(size: 13, weight: .semibold)).foregroundStyle(m.deep)
-                        .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(m.tint, in: RoundedRectangle(cornerRadius: 14))
+                    chip("\(m.rawValue) \(minutes(r.length(b)))", m)
                 }
+                if r.pull { chip("Pull \(Routine.pullMinutes)", .lift) }
             }
             Button { session = r } label: {
                 Text("Start session").font(.system(size: 16, weight: .semibold))
@@ -88,6 +100,11 @@ struct TodayView: View {
         }
         .padding(20).background(Color.card, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.line))
+    }
+
+    private func chip(_ t: String, _ m: Mode) -> some View {
+        Text(t).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(m.deep)
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(m.tint, in: RoundedRectangle(cornerRadius: 14))
     }
 
     var greeting: String {

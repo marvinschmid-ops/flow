@@ -24,6 +24,7 @@ import SwiftUI
     func start() {
         guard timer == nil else { return }
         since = .now
+        Gym.shared.close()   // one player at a time; a minimized workout stays saved
         audio.start { [weak self] in self?.toggle() }
         audio.enter(mode)
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
@@ -83,7 +84,8 @@ import SwiftUI
 struct PlayerView: View {
     @State private var s: Session
     @Environment(\.dismiss) private var dismiss
-    init(routine: Routine) { _s = State(initialValue: Session(routine)) }
+    private let finished: () -> Void
+    init(routine: Routine, finished: @escaping () -> Void = {}) { _s = State(initialValue: Session(routine)); self.finished = finished }
 
     var body: some View {
         let r = s.routine, c = s.clock, m = s.mode, calm = m == .meditate, solo = r.steps.count == 1
@@ -144,13 +146,13 @@ struct PlayerView: View {
 
     private var subtitle: String {
         let r = s.routine, c = s.clock
-        if c.done { return "\(minutes(r.total)) min · nice work" }
+        if c.done { return "\(minutes(r.total)) min · \(r.pull ? "next: Pull day" : "nice work")" }
         if c.transition { return "Next: \(r.steps[c.step].name)" }
         if r.steps.count == 1 { return "Fades out at the end" }
         return c.step + 1 < r.steps.count ? "Next: \(r.steps[c.step + 1].name) · \(Int(r.transition)) s transition" : "Last one"
     }
 
-    private func close() { s.end(); dismiss() }
+    private func close() { if s.clock.done { finished() }; s.end(); dismiss() }
 
     private func time(_ t: Double) -> String {
         let n = Int(t.rounded(.up))

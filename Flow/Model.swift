@@ -10,6 +10,8 @@ struct Routine: Identifiable {
     var total: Double { steps.reduce(0) { $0 + $1.seconds } + transition * Double(max(steps.count - 1, 0)) }
     func start(of i: Int) -> Double { steps.prefix(i).reduce(0) { $0 + $1.seconds } + transition * Double(i) }
 
+    var pull = false                    // a Pull day workout follows
+
     /// Runs of steps with the same mode.
     var blocks: [Range<Int>] {
         steps.indices.reduce(into: []) { out, i in
@@ -37,7 +39,7 @@ struct Routine: Identifiable {
     static let calm = Routine(title: "Calm · breath focus", steps: [Step(name: "Breath focus", seconds: 600, mode: .meditate)])
     static let evening = Routine(title: "Evening stretch", steps: stretches(45), transition: 10)
     static let reset = Routine(title: "Evening reset", steps: [Step(name: "Calm · breath focus", seconds: 480, mode: .meditate)] + stretches(85),
-                               transition: 10, lead: 10)
+                               transition: 10, lead: 10, pull: true)
 
     private static func stretches(_ seconds: Double) -> [Step] {
         ["Neck rolls", "Cat–cow", "Child's pose", "Seated forward fold", "Low lunge · left",

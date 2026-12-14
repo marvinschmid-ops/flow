@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Me tab: link Jellyfin with a Quick Connect code, choose the music per mode.
 struct MeView: View {
@@ -9,7 +10,9 @@ struct MeView: View {
     @State private var login: Task<Void, Never>?
     @State private var sources: [Source] = []
     @State private var picks: [Mode: Source] = [:]
-    private let modes: [Mode] = [.meditate, .stretch]   // lift joins in Stage 4
+    private let modes: [Mode] = Mode.allCases
+    @State private var importing = false
+    @State private var imported: String?
 
     var body: some View {
         NavigationStack { form }
@@ -39,15 +42,29 @@ struct MeView: View {
                 Section {
                     ForEach(modes, id: \.self) { m in
                         Picker(m.rawValue, selection: pick(m)) {
-                            Text("Soft ambient").tag(Source?.none)
+                            Text(m == .lift ? "None" : "Soft ambient").tag(Source?.none)
                             ForEach(options(m), id: \.self) { Text($0.name).tag(Source?.some($0)) }
                         }
                         .pickerStyle(.navigationLink)
                     }
-                } header: { Text("Music") } footer: { Text("Shuffled. Soft ambient plays when the server can't be reached.") }
+                } header: { Text("Music") } footer: { Text("Shuffled. Soft ambient plays when the server can't be reached. With None for Lift, music from other apps keeps playing.") }
+            }
+
+            Section {
+                LabeledContent("Workouts", value: "\(LiftLog.shared.workouts.count)")
+                Button("Import workout CSV") { importing = true }
+            } header: { Text("Training history") } footer: {
+                Text(imported ?? "Reads a Hevy export. It stays on this phone and puts your exercises first. Importing the file again doesn't double anything.")
             }
         }
         .scrollContentBackground(.hidden).background(Color.ground)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { r in
+            do {
+                let url = try r.get(), scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                imported = "Imported \(try LiftLog.shared.importCSV(Data(contentsOf: url))) workouts."
+            } catch { imported = error.localizedDescription }
+        }
         .task(id: user) { await load() }
     }
 
