@@ -24,7 +24,7 @@ struct FlowApp: App {
                 TodayView().tabItem { Label("Today", systemImage: "sun.max") }
                 Placeholder(title: "Library").tabItem { Label("Library", systemImage: "books.vertical") }
                 Placeholder(title: "Log").tabItem { Label("Log", systemImage: "list.bullet") }
-                Placeholder(title: "Me").tabItem { Label("Me", systemImage: "person") }
+                MeView().tabItem { Label("Me", systemImage: "person") }
             }
             .tint(.ink)
         }
@@ -33,6 +33,7 @@ struct FlowApp: App {
 
 struct TodayView: View {
     @State private var playing: Routine?
+    @State private var session: Routine?
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -40,6 +41,7 @@ struct TodayView: View {
                     Text(Date.now, format: .dateTime.weekday(.wide).day().month()).font(.footnote).foregroundStyle(Color.muted)
                     Text(greeting).font(.system(size: 28, weight: .bold))
                 }
+                plan(.reset)
                 VStack(alignment: .leading, spacing: 10) {
                     Caption("Quick start")
                     HStack(spacing: 10) {
@@ -63,8 +65,29 @@ struct TodayView: View {
             .padding(20)
         }
         .fullScreenCover(item: $playing) { PlayerView(routine: $0) }
+        .fullScreenCover(item: $session) { SessionView(routine: $0) }
         .foregroundStyle(Color.ink)
         .background(Color.ground)
+    }
+
+    private func plan(_ r: Routine) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack { Caption("Today's plan"); Spacer(); Text("\(minutes(r.total)) min").font(.system(size: 13)).foregroundStyle(Color.muted) }
+            Text(r.title).font(.system(size: 22, weight: .bold))
+            HStack(spacing: 6) {
+                ForEach(r.blocks, id: \.lowerBound) { b in
+                    let m = r.steps[b.lowerBound].mode
+                    Text("\(m.rawValue) \(minutes(r.length(b)))").font(.system(size: 13, weight: .semibold)).foregroundStyle(m.deep)
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(m.tint, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            Button { session = r } label: {
+                Text("Start session").font(.system(size: 16, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 52).foregroundStyle(.white).background(Color.ink, in: Capsule())
+            }
+        }
+        .padding(20).background(Color.card, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.line))
     }
 
     var greeting: String {

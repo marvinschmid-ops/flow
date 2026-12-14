@@ -6,24 +6,26 @@ import SwiftUI
     let routine: Routine
     private(set) var clock: Clock
     private(set) var paused = false
+    private(set) var track: String?
     @ObservationIgnored private var base = 0.0
     @ObservationIgnored private var since = Date.now
-    @ObservationIgnored private var fading = false
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private let audio: Audio
+    @ObservationIgnored private let audio = Audio()
 
     init(_ r: Routine) {
         routine = r
-        clock = r.clock(0)
-        audio = Audio(level: r.mode == .meditate ? 0.6 : 0.35)
+        base = -r.lead
+        clock = r.clock(-r.lead)
     }
 
+    var mode: Mode { routine.steps[clock.step].mode }
     var elapsed: Double { base + (paused ? 0 : Date.now.timeIntervalSince(since)) }
 
     func start() {
         guard timer == nil else { return }
         since = .now
         audio.start { [weak self] in self?.toggle() }
+        audio.enter(mode)
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         publish()
     }
@@ -32,10 +34,12 @@ import SwiftUI
         let c = routine.clock(elapsed)
         let changed = c.step != clock.step || c.transition != clock.transition || c.done != clock.done
         if changed { audio.chime() }
-        let fade = c.done || routine.total - elapsed < 10   // ambient ends softly
-        if fade != fading { fading = fade; audio.fade(out: fade, over: fade ? max(routine.total - elapsed, 1) : 1) }
+        let before = mode
         clock = c
-        if c.done { timer?.invalidate(); timer = nil }
+        if mode != before { audio.enter(mode) }
+        if !paused { audio.update(quiet: routine.end(routine.block(of: c.step)) - elapsed < 10) }   // each block ends softly
+        if track != audio.track { track = audio.track }
+        if c.done { timer?.invalidate(); timer = nil; track = nil; audio.pause() }
         if changed { publish() }
     }
 
@@ -54,8 +58,8 @@ import SwiftUI
 
     func back() {
         guard !clock.done else { return }
-        guard routine.steps.count > 1 else { return seek(elapsed - 30) }
         let i = clock.step, into = elapsed - routine.start(of: i)
+        if mode == .meditate, into > 3 { return seek(max(elapsed - 30, routine.start(of: i))) }
         seek(routine.start(of: into > 3 || i == 0 ? i : i - 1))
     }
 
@@ -67,7 +71,7 @@ import SwiftUI
     func end() { timer?.invalidate(); timer = nil; audio.stop() }
 
     var title: String {
-        clock.done ? "Well done" : clock.transition ? "Get ready" : routine.steps.count > 1 ? routine.steps[clock.step].name : routine.title
+        clock.done ? "Well done" : clock.transition ? "Get ready" : routine.steps[clock.step].name
     }
 
     private func publish() {
@@ -82,12 +86,12 @@ struct PlayerView: View {
     init(routine: Routine) { _s = State(initialValue: Session(routine)) }
 
     var body: some View {
-        let r = s.routine, c = s.clock, m = r.mode, multi = r.steps.count > 1
+        let r = s.routine, c = s.clock, m = s.mode, calm = m == .meditate, solo = r.steps.count == 1
         VStack(spacing: 20) {
             HStack {
                 RoundButton(icon: "xmark", size: 44, fg: m.deep, bg: .white, label: "Close") { close() }
                 Spacer()
-                if multi { Text("\(c.step + 1) of \(r.steps.count)").font(.system(size: 20, weight: .bold)) }
+                if !solo { Text(position).font(.system(size: 20, weight: .bold)) }
                 Spacer()
                 Color.clear.frame(width: 44, height: 44)
             }
@@ -96,23 +100,27 @@ struct PlayerView: View {
                 Circle().trim(from: 0, to: c.length > 0 ? 1 - c.remaining / c.length : 1)
                     .stroke(m.deep, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
                 Circle().fill(.white).padding(22)
-                if multi {
-                    Image(systemName: c.done ? "checkmark" : "figure.flexibility").font(.system(size: 96, weight: .light))
+                if !calm || c.transition || c.done {
+                    Image(systemName: c.done ? "checkmark" : calm ? "moon" : "figure.flexibility").font(.system(size: 96, weight: .light))
                 } else {
-                    TimelineView(.animation(paused: s.paused || c.done)) { _ in breath(s.elapsed, m) }
+                    TimelineView(.animation(paused: s.paused || c.done)) { _ in breath(s.elapsed - r.start(of: c.step), m) }
                 }
             }
             .frame(width: 300, height: 300)
             Text(s.title).font(.system(size: 26, weight: .bold)).multilineTextAlignment(.center)
             Text(time(c.remaining)).font(.system(size: 72, weight: .bold)).monospacedDigit()
-            Text(subtitle).font(.system(size: 14))
+            VStack(spacing: 6) {
+                Text(subtitle)
+                if !c.done { Text("♪ \(s.track ?? "Soft ambient")").lineLimit(1) }
+            }
+            .font(.system(size: 14))
             Spacer()
             HStack(spacing: 24) {
-                RoundButton(icon: "backward.fill", size: 64, fg: m.deep, bg: .white, label: multi ? "Previous exercise" : "Back 30 seconds") { s.back() }
+                RoundButton(icon: "backward.fill", size: 64, fg: m.deep, bg: .white, label: calm ? "Back 30 seconds" : "Previous exercise") { s.back() }
                 RoundButton(icon: c.done ? "checkmark" : s.paused ? "play.fill" : "pause.fill", size: 84, fg: .white, bg: m.deep,
                             label: c.done ? "Finish" : s.paused ? "Play" : "Pause") { c.done ? close() : s.toggle() }
-                if multi {
-                    RoundButton(icon: "forward.fill", size: 64, fg: m.deep, bg: .white, label: "Next exercise") { s.next() }
+                if !solo {
+                    RoundButton(icon: "forward.fill", size: 64, fg: m.deep, bg: .white, label: "Next") { s.next() }
                 } else {
                     RoundButton(icon: "stop.fill", size: 64, fg: m.deep, bg: .white, label: "End meditation") { close() }
                 }
@@ -126,11 +134,19 @@ struct PlayerView: View {
         .onDisappear { s.end() }
     }
 
+    /// Place in the current block, plus the block in a combined session.
+    private var position: String {
+        let r = s.routine, i = s.clock.step, b = r.block(of: i), all = r.blocks
+        let step = b.count > 1 ? "\(i - b.lowerBound + 1) of \(b.count)" : nil
+        let block = all.count > 1 ? "Block \(all.firstIndex(of: b)! + 1)/\(all.count)" : nil
+        return [block, step].compactMap { $0 }.joined(separator: " · ")
+    }
+
     private var subtitle: String {
         let r = s.routine, c = s.clock
-        if c.done { return "\(Int(r.total / 60)) min · nice work" }
-        if r.steps.count == 1 { return "♪ Soft ambient · fades out at the end" }
+        if c.done { return "\(minutes(r.total)) min · nice work" }
         if c.transition { return "Next: \(r.steps[c.step].name)" }
+        if r.steps.count == 1 { return "Fades out at the end" }
         return c.step + 1 < r.steps.count ? "Next: \(r.steps[c.step + 1].name) · \(Int(r.transition)) s transition" : "Last one"
     }
 
